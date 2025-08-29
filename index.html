@@ -53,7 +53,7 @@
             z-index: 10;
             color: white;
             text-align: center;
-            transition: opacity 0.3s ease;
+            transition: opacity 0.5s ease;
         }
 
         .hidden {
@@ -68,39 +68,67 @@
             transform: translateX(-50%);
             font-size: 3rem;
             font-weight: bold;
-            color: #333;
-            text-shadow: 0 2px 4px rgba(255, 255, 255, 0.5);
+            color: white;
+            text-shadow: 0 0 5px black;
             z-index: 5;
             transition: opacity 0.5s ease;
+        }
+        
+        .high-score-display {
+            position: absolute;
+            bottom: 1rem;
+            font-size: 1.2rem;
+            color: white;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.5);
         }
 
         h1 {
             font-size: 2.5rem;
             font-weight: 700;
             margin-bottom: 1rem;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
         }
 
         p {
             font-size: 1.25rem;
             margin-bottom: 2rem;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.5);
         }
         
         button {
             background-color: #22c55e;
+            background-image: linear-gradient(to bottom, #4ade80, #218d2d);
             color: white;
             padding: 0.75rem 2rem;
             border-radius: 9999px;
             font-size: 1.125rem;
             font-weight: bold;
             box-shadow: 0 4px 6px rgba(0, 0, 0, 0.2);
-            transition: transform 0.2s, box-shadow 0.2s;
+            transition: transform 0.2s, box-shadow 0.2s, background 0.3s ease-in-out;
             cursor: pointer;
+            border: 2px solid #166534;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.5);
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 8px rgba(0, 0, 0, 0.3);
+            background-image: linear-gradient(to bottom, #218d2d, #4ade80);
+        }
+        
+        button:active {
+            transform: translateY(1px);
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
         }
 
         #mainMenu button {
             margin-bottom: 1rem;
         }
-
+        
+        #characterSelectScreen button {
+             margin-bottom: 1rem;
+        }
+        
         #gameOverScreen button {
             margin-bottom: 1rem;
         }
@@ -114,11 +142,19 @@
         <!-- Main Menu -->
         <div id="mainMenu" class="ui-overlay">
             <h1 class="text-4xl font-bold">Flappy Intents</h1>
-            <button onclick="startGame()">Start Game</button>
+            <p class="high-score-display">High Score: <span id="highScoreDisplay">0</span></p>
+            <button onclick="showCharacterSelect()">Start Game</button>
             <div class="mt-4">
                 <p>Twitter: <a href="https://twitter.com/Ash_Anomage" target="_blank" class="underline">@Ash_Anomage</a></p>
                 <p>Discord: nbdt_</p>
             </div>
+        </div>
+
+        <!-- Character Select Screen -->
+        <div id="characterSelectScreen" class="ui-overlay hidden">
+            <h1 class="text-4xl font-bold">Choose your character!</h1>
+            <button onclick="selectCharacter('shrimp')">Cool Shrimp</button>
+            <button onclick="selectCharacter('wizard')">Red Wizard</button>
         </div>
         
         <!-- Game Over Screen -->
@@ -135,8 +171,10 @@
         const canvas = document.getElementById('gameCanvas');
         const ctx = canvas.getContext('2d');
         const scoreDisplay = document.getElementById('score-display');
+        const highScoreDisplay = document.getElementById('highScoreDisplay');
         const mainMenu = document.getElementById('mainMenu');
         const gameOverScreen = document.getElementById('gameOverScreen');
+        const characterSelectScreen = document.getElementById('characterSelectScreen');
         const finalScoreText = document.getElementById('finalScore');
         
         let gameState = 'menu';
@@ -153,19 +191,25 @@
         
         let powerUpActive = false;
         let powerUpTimer = null;
-
+        let highScore = localStorage.getItem('flappyHighScore') || 0;
+        
+        // Character classes
         class Agent {
-            constructor() {
+            constructor(characterType) {
                 this.x = 50;
                 this.y = canvas.height / 2; 
-                this.width = 30;
-                this.height = 40;
+                this.width = 40;
+                this.height = 30;
                 this.velocity = 0;
                 this.shieldActive = false;
                 this.ghostActive = false;
+                this.character = characterType;
             }
             draw() {
                 ctx.save();
+                ctx.translate(this.x + this.width / 2, this.y + this.height / 2);
+                ctx.rotate(this.velocity * 0.05); 
+                
                 if (this.ghostActive) {
                     ctx.globalAlpha = 0.5;
                 }
@@ -173,7 +217,7 @@
                 if (this.shieldActive) {
                     ctx.beginPath();
                     ctx.fillStyle = 'rgba(173, 216, 230, 0.5)';
-                    ctx.arc(this.x + this.width / 2, this.y + this.height / 2, this.width * 1.2, 0, Math.PI * 2);
+                    ctx.arc(0, 0, this.width * 1.2, 0, Math.PI * 2);
                     ctx.fill();
                     ctx.strokeStyle = 'rgba(173, 216, 230, 0.8)';
                     ctx.lineWidth = 3;
@@ -181,35 +225,94 @@
                     ctx.closePath();
                 }
 
-                ctx.fillStyle = '#9e0000';
-                ctx.fillRect(this.x, this.y + 15, this.width, this.height - 15);
-                ctx.fillStyle = '#ff1a1a';
-                ctx.beginPath();
-                ctx.moveTo(this.x, this.y + 15);
-                ctx.lineTo(this.x - 10, this.y + this.height);
-                ctx.lineTo(this.x + this.width + 10, this.y + this.height);
-                ctx.lineTo(this.x + this.width, this.y + 15);
-                ctx.closePath();
-                ctx.fill();
-                ctx.fillStyle = '#800000';
-                ctx.beginPath();
-                ctx.moveTo(this.x + this.width / 2, this.y);
-                ctx.lineTo(this.x - 5, this.y + 15);
-                ctx.lineTo(this.x + this.width + 5, this.y + 15);
-                ctx.closePath();
-                ctx.fill();
-                ctx.fillStyle = '#333';
-                ctx.fillRect(this.x - 5, this.y + 30, this.width + 10, 5);
-                ctx.fillStyle = '#00ff00';
-                ctx.shadowColor = '#00ff00';
-                ctx.shadowBlur = 5;
-                ctx.beginPath();
-                ctx.arc(this.x + this.width / 4, this.y + 20, 2, 0, Math.PI * 2);
-                ctx.fill();
-                ctx.beginPath();
-                ctx.arc(this.x + this.width * 0.75, this.y + 20, 2, 0, Math.PI * 2);
-                ctx.fill();
-                ctx.shadowBlur = 0;
+                if (this.character === 'shrimp') {
+                    // Draw the shrimp body
+                    const shrimpGradient = ctx.createLinearGradient(0, -this.height / 2, 0, this.height / 2);
+                    shrimpGradient.addColorStop(0, '#ffac8c');
+                    shrimpGradient.addColorStop(0.5, '#ff7f50');
+                    shrimpGradient.addColorStop(1, '#cd5b45');
+                    ctx.fillStyle = shrimpGradient;
+                    ctx.strokeStyle = '#8b4513';
+                    ctx.lineWidth = 1;
+                    
+                    // Head and body segments
+                    ctx.beginPath();
+                    ctx.moveTo(this.width * 0.9 - this.width / 2, this.height * 0.4 - this.height / 2);
+                    ctx.bezierCurveTo(
+                        this.width * 1 - this.width / 2, this.height * 0.2 - this.height / 2,
+                        this.width * 0.7 - this.width / 2, -this.height / 2,
+                        this.width * 0.5 - this.width / 2, this.height * 0.1 - this.height / 2
+                    );
+                    ctx.bezierCurveTo(
+                        this.width * 0.2 - this.width / 2, this.height * 0.1 - this.height / 2,
+                        this.width * 0.1 - this.width / 2, this.height * 0.3 - this.height / 2,
+                        this.width * 0.1 - this.width / 2, this.height * 0.5 - this.height / 2
+                    );
+                    ctx.bezierCurveTo(
+                        this.width * 0.1 - this.width / 2, this.height * 0.7 - this.height / 2,
+                        this.width * 0.2 - this.width / 2, this.height * 0.9 - this.height / 2,
+                        this.width * 0.5 - this.width / 2, this.height * 0.9 - this.height / 2
+                    );
+                    ctx.bezierCurveTo(
+                        this.width * 0.7 - this.width / 2, this.height - this.height / 2,
+                        this.width - this.width / 2, this.height * 0.8 - this.height / 2,
+                        this.width * 0.9 - this.width / 2, this.height * 0.6 - this.height / 2
+                    );
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
+
+                    // Draw tail fins
+                    ctx.fillStyle = '#ff8c00';
+                    ctx.beginPath();
+                    ctx.moveTo(-this.width / 2, 0);
+                    ctx.lineTo(-this.width / 2 - 10, -10);
+                    ctx.lineTo(-this.width / 2 - 10, 10);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
+                    
+                    // Draw eyes
+                    ctx.fillStyle = '#000';
+                    ctx.beginPath();
+                    ctx.arc(this.width * 0.35, -this.height * 0.2, 3, 0, Math.PI * 2);
+                    ctx.fill();
+
+                } else if (this.character === 'wizard') {
+                    // Draw wizard
+                    ctx.shadowColor = 'rgba(0,0,0,0.5)';
+                    ctx.shadowBlur = 5;
+
+                    ctx.fillStyle = '#9e0000';
+                    ctx.fillRect(this.width / -2, this.height / -2 + 15, this.width, this.height - 15);
+                    ctx.fillStyle = '#ff1a1a';
+                    ctx.beginPath();
+                    ctx.moveTo(this.width / -2, this.height / -2 + 15);
+                    ctx.lineTo(this.width / -2 - 10, this.height / 2);
+                    ctx.lineTo(this.width / 2 + 10, this.height / 2);
+                    ctx.lineTo(this.width / 2, this.height / -2 + 15);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.fillStyle = '#800000';
+                    ctx.beginPath();
+                    ctx.moveTo(0, this.height / -2);
+                    ctx.lineTo(this.width / -2 - 5, this.height / -2 + 15);
+                    ctx.lineTo(this.width / 2 + 5, this.height / -2 + 15);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.fillStyle = '#333';
+                    ctx.fillRect(this.width / -2 - 5, this.height / -2 + 30, this.width + 10, 5);
+                    ctx.fillStyle = '#00ff00';
+                    ctx.shadowColor = '#00ff00';
+                    ctx.shadowBlur = 5;
+                    ctx.beginPath();
+                    ctx.arc(this.width / -4, this.height / -2 + 20, 2, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.beginPath();
+                    ctx.arc(this.width / 4, this.height / -2 + 20, 2, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.shadowBlur = 0;
+                }
                 
                 ctx.restore();
             }
@@ -333,6 +436,280 @@
                     ctx.fillText(symbol, this.x, this.y);
                 }
             }
+            update() {
+                this.x -= gameSpeed;
+            }
+        }
+        
+        // Game Logic
+        function setGameState(newState) {
+            gameState = newState;
+            mainMenu.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            characterSelectScreen.classList.add('hidden');
+            scoreDisplay.classList.add('opacity-0');
+
+            if (newState === 'menu') {
+                mainMenu.classList.remove('hidden');
+            } else if (newState === 'characterSelect') {
+                characterSelectScreen.classList.remove('hidden');
+            } else if (newState === 'playing') {
+                mainMenu.classList.add('hidden');
+                scoreDisplay.classList.remove('opacity-0');
+            } else if (newState === 'gameOver') {
+                gameOverScreen.classList.remove('hidden');
+                finalScoreText.textContent = `You collected ${score} intents!`;
+            }
+        }
+
+        window.startGame = () => {
+            const character = localStorage.getItem('selectedCharacter') || 'shrimp';
+            initGame(character);
+            setGameState('playing');
+        };
+        
+        window.showMenu = () => {
+            initGame(localStorage.getItem('selectedCharacter') || 'shrimp');
+            setGameState('menu');
+        };
+        
+        window.showCharacterSelect = () => {
+            setGameState('characterSelect');
+        };
+        
+        window.selectCharacter = (character) => {
+            localStorage.setItem('selectedCharacter', character);
+            startGame();
+        };
+
+        window.restartGame = () => {
+            const character = localStorage.getItem('selectedCharacter') || 'shrimp';
+            initGame(character);
+            setGameState('playing');
+        };
+
+        function initGame(characterType) {
+            agent = new Agent(characterType);
+            pipes = [];
+            intents = [];
+            powerUps = [];
+            score = 0;
+            gameSpeed = baseGameSpeed;
+            lastPipeTime = Date.now();
+            scoreDisplay.textContent = score;
+            highScoreDisplay.textContent = localStorage.getItem('flappyHighScore') || 0;
+        }
+
+        function generatePipes() {
+            const minHeight = 50;
+            const maxHeight = canvas.height - pipeGap - minHeight;
+            const topHeight = Math.random() * (maxHeight - minHeight) + minHeight;
+            
+            const pipeX = canvas.width;
+            
+            pipes.push(new Pipe(pipeX, topHeight, 'top'));
+            pipes.push(new Pipe(pipeX, canvas.height - topHeight - pipeGap, 'bottom'));
+            
+            const itemX = pipeX + pipes[0].width / 2;
+            const itemY = topHeight + pipeGap / 2;
+            
+            const powerUpChance = 0.2;
+            if (Math.random() < powerUpChance) {
+                const powerUpTypes = ['shield', 'slowMo', 'ghost'];
+                const randomType = powerUpTypes[Math.floor(Math.random() * powerUpTypes.length)];
+                powerUps.push(new PowerUp(itemX, itemY, randomType));
+            } else {
+                intents.push(new Intent(itemX, itemY));
+            }
+        }
+
+        function applyPowerUp(powerUp) {
+            if (powerUpTimer) clearTimeout(powerUpTimer);
+            powerUp.collected = true;
+            
+            agent.shieldActive = false;
+            agent.ghostActive = false;
+            gameSpeed = baseGameSpeed;
+            
+            switch (powerUp.type) {
+                case 'shield':
+                    agent.shieldActive = true;
+                    powerUpTimer = setTimeout(() => {
+                        agent.shieldActive = false;
+                    }, 5000);
+                    break;
+                case 'slowMo':
+                    gameSpeed *= 0.5;
+                    powerUpTimer = setTimeout(() => {
+                        gameSpeed = baseGameSpeed;
+                    }, 5000);
+                    break;
+                case 'ghost':
+                    agent.ghostActive = true;
+                    powerUpTimer = setTimeout(() => {
+                        agent.ghostActive = false;
+                    }, 5000);
+                    break;
+            }
+        }
+
+        function checkCollisions() {
+            if (agent.y + agent.height > canvas.height || agent.y < 0) {
+                endGame();
+                return;
+            }
+            
+            for (let i = 0; i < pipes.length; i++) {
+                const p = pipes[i];
+                const isHorizontalCollision = agent.x + agent.width > p.x && agent.x < p.x + p.width;
+                if (isHorizontalCollision) {
+                    if (agent.ghostActive) {
+                        continue;
+                    }
+
+                    const isTopCollision = p.type === 'top' && agent.y < p.height - safeZoneHeight;
+                    const isBottomCollision = p.type === 'bottom' && agent.y + agent.height > canvas.height - (p.height - safeZoneHeight);
+                    
+                    if (isTopCollision || isBottomCollision) {
+                        if (agent.shieldActive) {
+                            agent.shieldActive = false;
+                            pipes.splice(i, 2); 
+                            break;
+                        } else {
+                            endGame();
+                            return;
+                        }
+                    }
+                }
+            }
+
+            for (let i = 0; i < intents.length; i++) {
+                const intent = intents[i];
+                if (!intent.collected) {
+                    const dx = agent.x + agent.width / 2 - intent.x;
+                    const dy = agent.y + agent.height / 2 - intent.y;
+                    const distance = Math.sqrt(dx * dx + dy * dy);
+                    if (distance < agent.width / 2 + intent.size) {
+                        intent.collected = true;
+                        score++;
+                        scoreDisplay.textContent = score;
+                    }
+                }
+            }
+            
+            for (let i = 0; i < powerUps.length; i++) {
+                const powerUp = powerUps[i];
+                if (!powerUp.collected) {
+                    const dx = agent.x + agent.width / 2 - powerUp.x;
+                    const dy = agent.y + agent.height / 2 - powerUp.y;
+                    const distance = Math.sqrt(dx * dx + dy * dy);
+                    if (distance < agent.width / 2 + powerUp.size) {
+                        applyPowerUp(powerUp);
+                    }
+                }
+            }
+        }
+
+        function drawBackground() {
+            ctx.fillStyle = '#70c5ce';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            const groundHeight = 80;
+            const grassHeight = 15;
+            const stripeHeight = 5;
+            ctx.fillStyle = '#83e655';
+            ctx.fillRect(0, canvas.height - groundHeight, canvas.width, grassHeight);
+            ctx.fillStyle = '#218d2d';
+            ctx.fillRect(0, canvas.height - groundHeight + grassHeight, canvas.width, stripeHeight);
+            ctx.fillStyle = '#ded895';
+            ctx.fillRect(0, canvas.height - groundHeight + grassHeight + stripeHeight, canvas.width, groundHeight - grassHeight - stripeHeight);
+            const skylineY = canvas.height - groundHeight - 20;
+            const buildingWidth = 20;
+            const buildingGap = 10;
+            ctx.fillStyle = '#c5e5e3';
+            for (let i = 0; i < canvas.width; i += buildingWidth + buildingGap) {
+                const height = Math.random() * 40 + 30;
+                ctx.fillRect(i, skylineY - height, buildingWidth, height);
+            }
+        }
+
+        function draw() {
+            drawBackground();
+            if (agent) agent.draw();
+            pipes.forEach(p => p.draw());
+            intents.forEach(i => i.draw());
+            powerUps.forEach(p => p.draw());
+        }
+
+        function animate() {
+            if (gameState === 'playing') {
+                const now = Date.now();
+                if (now - lastPipeTime > pipeInterval) {
+                    generatePipes();
+                    lastPipeTime = now;
+                }
+                agent.update();
+                pipes = pipes.filter(p => p.x + p.width > 0);
+                intents = intents.filter(i => i.x + i.size > 0);
+                powerUps = powerUps.filter(p => p.x + p.size > 0);
+                pipes.forEach(p => p.update());
+                intents.forEach(i => i.update());
+                powerUps.forEach(p => p.update());
+                checkCollisions();
+            }
+            draw();
+            requestAnimationFrame(animate);
+        }
+
+        function handleFlap() {
+            if (gameState === 'playing') {
+                agent.flap();
+            }
+        }
+
+        function endGame() {
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('flappyHighScore', highScore);
+            }
+            setGameState('gameOver');
+        }
+
+        function resizeCanvas() {
+            canvas.width = canvas.offsetWidth;
+            canvas.height = canvas.offsetHeight;
+            if (agent) {
+                agent.y = canvas.height / 2;
+            }
+        }
+
+        window.addEventListener('load', () => {
+            resizeCanvas();
+            initGame(localStorage.getItem('selectedCharacter') || 'shrimp');
+            setGameState('menu');
+            requestAnimationFrame(animate);
+        });
+        window.addEventListener('resize', resizeCanvas);
+        document.addEventListener('mousedown', (e) => {
+            if (gameState === 'playing') {
+                e.preventDefault();
+                handleFlap();
+            }
+        });
+        document.addEventListener('touchstart', (e) => {
+            if (gameState === 'playing') {
+                e.preventDefault();
+                handleFlap();
+            }
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' && gameState === 'playing') {
+                e.preventDefault();
+                handleFlap();
+            }
+        });
+    </script>
+</body>
+</html>            }
             update() {
                 this.x -= gameSpeed;
             }
